@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Flanker Task</title>
+</head>
+
+<body style="text-align:center; font-family:Arial;">
+
+<h1 id="stimulus"></h1>
+
+<script>
+const TOTAL_TRIALS = 52;
+const FIXATION_TIME = 500;
+const ISI_TIME = 500;
+const ERROR_FEEDBACK_TIME = 500;
+
+let state = "instructions";
+
+// Estímulos
+const congruent = [
+  {stim: "←←←←←", correct: "A"},
+  {stim: "→→→→→", correct: "L"}
+];
+
+const incongruent = [
+  {stim: "→→←→→", correct: "A"},
+  {stim: "←←→←←", correct: "L"}
+];
+
+// Generar ensayos
+let trials = [];
+for (let i = 0; i < TOTAL_TRIALS; i++) {
+  let type = Math.random() < 0.5 ? "congruent" : "incongruent";
+  let pool = type === "congruent" ? congruent : incongruent;
+  let chosen = pool[Math.floor(Math.random() * pool.length)];
+
+  trials.push({
+    stim: chosen.stim,
+    correct: chosen.correct,
+    type: type
+  });
+}
+
+let current = 0;
+let startTime = null;
+let waitingResponse = false;
+let data = [];
+
+// Instrucciones
+function showInstructions() {
+  document.getElementById("stimulus").style.fontSize = "24px";
+  document.getElementById("stimulus").innerText =
+`Experimento de atención (Flanker)
+
+Ignacio López López
+Psicología del conocimiento
+
+Instrucciones:
+Responde a la DIRECCIÓN de la flecha CENTRAL.
+
+Pulsa:
+A → si la flecha central apunta a la IZQUIERDA
+L → si la flecha central apunta a la DERECHA
+
+Responde lo más rápido y preciso posible.
+
+Pulsa cualquier tecla para comenzar`;
+}
+
+// Cruz
+function showFixation() {
+  state = "fixation";
+  document.getElementById("stimulus").innerText = "+";
+  document.getElementById("stimulus").style.fontSize = "60px";
+
+  setTimeout(showTrial, FIXATION_TIME);
+}
+
+// Estímulo
+function showTrial() {
+  if (current >= trials.length) {
+    endExperiment();
+    return;
+  }
+
+  state = "trial";
+  let t = trials[current];
+
+  document.getElementById("stimulus").innerText = t.stim;
+  document.getElementById("stimulus").style.fontSize = "80px";
+
+  startTime = Date.now();
+  waitingResponse = true;
+}
+
+// Feedback error
+function showError() {
+  state = "feedback";
+  document.getElementById("stimulus").innerText = "Error";
+  document.getElementById("stimulus").style.fontSize = "40px";
+
+  setTimeout(() => {
+    setTimeout(showFixation, ISI_TIME);
+  }, ERROR_FEEDBACK_TIME);
+}
+
+// Teclado
+document.addEventListener("keydown", function(e) {
+
+  let key = e.key.toUpperCase();
+
+  // Inicio
+  if (state === "instructions") {
+    showFixation();
+    return;
+  }
+
+  if (state !== "trial" || !waitingResponse) return;
+  if (key !== "A" && key !== "L") return;
+
+  let rt = Date.now() - startTime;
+  let trial = trials[current];
+  let correct = key === trial.correct;
+
+  // 👉 Quitar estímulo inmediatamente
+  document.getElementById("stimulus").innerText = "";
+
+  data.push({
+    trial: current + 1,
+    type: trial.type,
+    stimulus: trial.stim,
+    response: key,
+    correct: correct,
+    rt: rt
+  });
+
+  waitingResponse = false;
+  current++;
+
+  if (!correct) {
+    showError();
+  } else {
+    setTimeout(showFixation, ISI_TIME);
+  }
+});
+
+// Final
+function endExperiment() {
+  let congRT = [];
+  let incongRT = [];
+  let congErrors = 0;
+  let incongErrors = 0;
+
+  data.forEach(d => {
+    if (d.type === "congruent") {
+      if (d.correct) congRT.push(d.rt);
+      else congErrors++;
+    } else {
+      if (d.correct) incongRT.push(d.rt);
+      else incongErrors++;
+    }
+  });
+
+  function avg(arr) {
+    return arr.length ? Math.round(arr.reduce((a,b)=>a+b)/arr.length) : 0;
+  }
+
+  let resultText = `
+FIN
+
+TR medio congruente: ${avg(congRT)} ms
+Errores congruente: ${congErrors}
+
+TR medio incongruente: ${avg(incongRT)} ms
+Errores incongruente: ${incongErrors}
+
+Pulsa E para descargar CSV
+`;
+
+  document.getElementById("stimulus").style.fontSize = "24px";
+  document.getElementById("stimulus").innerText = resultText;
+}
+
+// Exportar CSV
+document.addEventListener("keydown", function(e) {
+  if (e.key.toUpperCase() === "E" && current >= trials.length) {
+
+    let csv = "trial,type,stimulus,response,correct,rt\n";
+
+    data.forEach(d => {
+      csv += `${d.trial},${d.type},${d.stimulus},${d.response},${d.correct},${d.rt}\n`;
+    });
+
+    let blob = new Blob([csv], { type: "text/csv" });
+    let url = URL.createObjectURL(blob);
+
+    let a = document.createElement("a");
+    a.href = url;
+    a.download = "flanker_data.csv";
+    a.click();
+  }
+});
+
+// Inicio
+showInstructions();
+</script>
+
+</body>
+</html>
